@@ -6,7 +6,7 @@ import { startService } from "./lib/server.mjs";
 let started = null;
 
 export default {
-  id: "magpie-fingerprint-lab",
+  id: "magpie-fingerprint-gateway",
   server: async (input, options) => {
     if (!started) {
       const value = Number(options?.port);
@@ -16,7 +16,7 @@ export default {
         configDir: input?.directory,
         log: (level, message) => {
           try {
-            input?.client?.app?.log?.({ body: { service: "fingerprint-lab", level, message } });
+            input?.client?.app?.log?.({ body: { service: "fingerprint-gateway", level, message } });
           } catch {
             // 日志写不进去不影响服务。
           }

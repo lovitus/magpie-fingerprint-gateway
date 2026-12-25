@@ -1,4 +1,4 @@
-// 独立运行（开发用）：node serve.mjs [--port 3497] [--config <magpie 配置目录>]
+// 独立运行（开发用）：node serve.mjs [--port 3498] [--config <magpie 配置目录>]
 // 不经过 magpie 也能在浏览器里打开界面。
 import { startService } from "./lib/server.mjs";
 
@@ -14,7 +14,7 @@ const service = await startService({
   configDir: take("--config"),
   dataDir: take("--data"),
   standalone: true,
-  log: (level, message) => console.log(`[fingerprint-lab] ${level}: ${message}`),
+  log: (level, message) => console.log(`[fingerprint-gateway] ${level}: ${message}`),
 });
 
-console.log(`[fingerprint-lab] open ${service.url}`);
+console.log(`[fingerprint-gateway] open ${service.url}`);

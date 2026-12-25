@@ -1,3 +1,9 @@
+# Fingerprint Lab · Gateway
+
+**这是本机网关版。请先看[安装、授权和更新说明](GATEWAY.md)。** 下方保留的是上游原版说明，安装命令、密钥来源、端口、通知和自动更新规则不适用于此版本。
+
+This fork uses a dedicated local gateway key. See [Gateway setup](GATEWAY.md) before installing. The original upstream documentation follows.
+
 <p align="center" style="text-align: center;">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">

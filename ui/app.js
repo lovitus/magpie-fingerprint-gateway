@@ -103,7 +103,7 @@ function renderShell() {
       button(t("bank.check"), { sm: true, variant: "ghost", onClick: async () => {
         const result = await checkBank(true);
         if (result.bank?.error || result.error) toast(String(result.bank?.error || result.error), "error");
-        else toast((result.changed ? t("bank.updated") : t("bank.upToDate")) + (result.sdk?.restartNeeded ? ` · ${t("bank.restart")}` : ""), "ok");
+        else toast(result.changed ? t("bank.updated") : t("bank.upToDate"), "ok");
       } })));
   const rail = h("aside", { class: "rail" },
     h("div", { class: "rail-mark" }, brandMark(22), h("div", {}, h("b", { text: "Fingerprint Lab" }), h("span", { text: t("app.subtitle") }))),
@@ -226,7 +226,10 @@ async function boot() {
   titleEl.textContent = t("app.title");
   fill(viewEl, h("div", { class: "view-inner" }, skeleton(8)));
   try {
-    applyBootstrap(await api.bootstrap());
+    const [initial, gateway] = await Promise.all([api.bootstrap(), api.gateway()]);
+    applyBootstrap(initial);
+    if (!gateway.configured) window.history.replaceState(null, "", "#/settings/gateway");
+    ctx.initialGateway = gateway;
   } catch (error) {
     fill(viewEl, h("div", { class: "view-inner" }, errorState(t("err.bootstrap"), error, boot)));
     return;
@@ -237,6 +240,10 @@ async function boot() {
   applyTheme();
   renderShell();
   route();
+  if (ctx.initialGateway.cooldown?.enabled && !ctx.initialGateway.adminReady) {
+    toast(t("gateway.authorize"), "info", { timeout: 10000 });
+  }
+  delete ctx.initialGateway;
   startEvents();
 }
 

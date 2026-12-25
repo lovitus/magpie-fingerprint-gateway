@@ -2,7 +2,6 @@
 // 提示词语言不在这里：提示词永远随机语言，界面不发送 lang。
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
-import { state } from "../store.js";
 import { DEFAULT_CONFIG, effortOptions, normalizeConfig, CARBON, allCarbon } from "../format.js";
 import { segmented, toggle, field } from "./ui.js";
 
@@ -30,27 +29,6 @@ export function configForm({ value, onChange, models, caps = false }) {
     ],
   });
   const apiField = field(t("cfg.api"), api, "");
-
-  const builtinClients = ["standard", "claude-code", "codex", "antigravity"];
-  const extraClients = (state.clients || []).filter((client) => !builtinClients.includes(client.id));
-  const client = segmented({
-    value: config.client, onChange: (v) => change({ client: v }),
-    options: [
-      { value: "standard", label: t("client.standard") },
-      { value: "claude-code", label: "Claude Code" },
-      { value: "codex", label: "Codex" },
-      { value: "antigravity", label: "Antigravity" },
-      ...extraClients.map((item) => ({ value: item.id, label: item.name || item.id })),
-      { value: "match", label: t("client.match") },
-    ],
-  });
-  const mode = segmented({
-    value: config.clientMode, onChange: (v) => change({ clientMode: v }), label: t("cfg.clientMode"),
-    options: [{ value: "lite", label: "lite", title: t("cfg.clientMode.lite") }, { value: "full", label: "full", title: t("cfg.clientMode.full") }],
-  });
-  const clientField = field(t("cfg.client"), h("div", { class: "row wrap" }, client, mode), t("cfg.client.note"));
-  // field() 把 aria-labelledby 挂在了外层 div 上，分段控件自己也要有名字。
-  client.setAttribute("aria-label", t("cfg.client"));
 
   // 推理强度：档位和叫法跟着客户端走（Claude Code 的 Extra、Codex 的 Light / Extra High），默认 medium。
   const effortSlot = h("div", {});
@@ -101,9 +79,6 @@ export function configForm({ value, onChange, models, caps = false }) {
 
   function paint() {
     api.set(config.api);
-    client.set(config.client);
-    mode.set(config.clientMode);
-    mode.hidden = config.client === "standard";
     paintEffort();
     tier.set(config.serviceTier);
     rounds.set(config.rounds);
@@ -118,9 +93,9 @@ export function configForm({ value, onChange, models, caps = false }) {
   }
 
   const el = h("div", { class: "stack gap-16" },
-    // 两栏：左 = 接口协议 / 客户端方式 / 推理强度；右 = 服务等级 / 检测轮数 / 超时。窄了就按这个顺序叠成一栏。
+    // 两栏：左 = 接口协议 / 推理强度；右 = 服务等级 / 检测轮数 / 超时。窄了就按这个顺序叠成一栏。
     h("div", { class: "cfg-cols" },
-      h("div", { class: "cfg-col" }, apiField, clientField, effortField),
+      h("div", { class: "cfg-col" }, apiField, effortField),
       h("div", { class: "cfg-col" }, tierField, caps ? null : roundsField, timeoutField)),
     caps ? null : h("hr", { class: "divider" }),
     caps ? null : h("div", { class: "cfg-toggles four" }, stream, parallel, lenient, autoVerify));

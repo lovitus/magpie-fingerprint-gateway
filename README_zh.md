@@ -1,3 +1,5 @@
+**本仓库为本机网关版。请先看[安装、授权和更新说明](GATEWAY.md)。** 下方保留的是上游原版说明，安装命令、密钥来源、端口、通知和自动更新规则不适用于此版本。
+
 <p align="center" style="text-align: center;">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
@@ -237,4 +239,3 @@ node serve.mjs [--port 3497] [--config <magpie 配置目录>] [--data <数据目
 [MIT](LICENSE)
 
 检测算法、参考库和 SDK 来自 [lmfpd / lm-detector](https://github.com/Ikaleio/lm-detector)（`lmfpd-sdk`，MIT），第三方组件详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-

@@ -1,4 +1,4 @@
-// 设置：供应商 / 预设与覆盖 / 客户端 / 参考库 / 外观。
+// 设置：网关 / 供应商 / 预设与覆盖 / 运行与存储 / 参考库。
 import { add, h, icon, mount as fill } from "../dom.js";
 import { t, presetName } from "../i18n.js";
 import { api } from "../api.js";
@@ -10,10 +10,9 @@ import {
   button, select, segmented, toggle, tabs, toast, dialog, confirmDialog, field, empty, passwordInput, kvEditor, menuButton, goneTag,
 } from "../components/ui.js";
 import { configForm } from "../components/config.js";
-import { notifyTab } from "./notify.js";
+import { gatewayTab } from "./gateway.js";
 
-// 顺序：常用、要先配的在前（供应商 → 预设与覆盖 → 客户端 → 通知），系统级的放后（运行与存储），参考库自动维护、侧栏已有入口，放最后。
-const TABS = ["providers", "presets", "clients", "notify", "runtime", "bank"];
+const TABS = ["gateway", "providers", "presets", "runtime", "bank"];
 // 客户端卡片哪些是展开的：页面开着的时候记在内存里，默认全部收起。
 const openClients = new Set();
 const APIS = ["chat_completions", "responses", "messages", "gemini"];
@@ -141,7 +140,6 @@ function providersTab(root) {
         if (!applyProviders(result)) emit("providers");
         toast(t("detect.synced", { a: result?.added ?? 0, u: result?.updated ?? 0, r: result?.removed ?? 0 }), "ok");
       } }),
-      button(t("prov.add"), { icon: "plus", onClick: () => openProviderEditor(null) }),
       h("span", { class: "grow" }), gateway),
     auto, orderLine, list, live);
 
@@ -338,7 +336,7 @@ function providersTab(root) {
     gateway.textContent = state.magpie?.gateway ? t(state.magpie.reachable ? "prov.gateway.ok" : "prov.gateway.down", { addr: state.magpie.gateway }) : "";
     paintOrderLine();
     if (!state.providers.length) {
-      fill(list, empty(t("prov.empty"), button(t("prov.add"), { icon: "plus", onClick: () => openProviderEditor(null) })));
+      fill(list, empty(t("prov.empty"), h("a", { class: "btn", href: "#/settings/gateway", text: t("settings.tab.gateway") })));
       return;
     }
     // 重画前记下焦点在哪一行的哪个控件上（用方向键连续移动时焦点不能丢）。
@@ -348,7 +346,6 @@ function providersTab(root) {
     const sortable = canOrder();
     const count = state.providers.length;
     fill(list, h("div", { class: `list${sortable ? " sortable" : ""}` }, state.providers.map((provider, index) => {
-      const manual = provider.source === "manual";
       const row = h("div", { class: "list-row", style: "align-items:flex-start", dataset: { id: provider.id } });
       const menu = sortable ? menuButton({
         title: t("prov.order.menu", { name: provider.name || provider.id }),
@@ -365,14 +362,11 @@ function providersTab(root) {
         sortable ? handleFor(provider, row, index, count) : null,
         h("div", { class: "main" },
           h("b", {}, h("span", { text: provider.name || provider.id }),
-            h("span", { class: `chip ${manual ? "accent" : ""}`, text: manual ? t("prov.source.manual") : "magpie" }),
-            h("span", { class: "chip", text: t(provider.kind === "gateway" ? "kind.gateway" : "kind.key") }),
-            provider.off && manual ? h("span", { class: "chip off", text: t("common.off") }) : null),
-          // 只留一行：N 个模型 · K 把密钥（网关：无需密钥）· 同步时间（手动添加的写“手动添加”）。接口地址只在编辑对话框里看。
+            h("span", { class: "chip", text: t("kind.gateway") })),
           h("span", { text: [
             t("prov.modelsN", { n: provider.models?.length || 0 }),
-            provider.kind === "gateway" ? ((provider.keys || []).length ? t("prov.acctsN", { n: provider.keys.length }) : t("prov.noKeyNeeded")) : t("prov.keysN", { n: (provider.keys || []).length }),
-            manual ? t("prov.manualAdded") : provider.syncedAt ? t("prov.syncedAt", { when: relTime(provider.syncedAt) }) : "",
+            (provider.keys || []).length ? t("prov.acctsN", { n: provider.keys.length }) : t("prov.noKeyNeeded"),
+            provider.syncedAt ? t("prov.syncedAt", { when: relTime(provider.syncedAt) }) : "",
           ].filter(Boolean).join(" · ") })),
         h("div", { class: "acts" },
           button(t("prov.pullModels"), { sm: true, variant: "ghost", icon: "download", onClick: async () => {
@@ -385,13 +379,6 @@ function providersTab(root) {
             }
             toast(t("prov.pulled", { n: models.length }), models.length ? "ok" : "info");
           } }),
-          manual ? button("", { sm: true, variant: "ghost", icon: "edit", title: t("common.edit"), onClick: () => openProviderEditor(provider) }) : null,
-          manual ? button("", { sm: true, variant: "ghost", icon: "trash", title: t("common.delete"), onClick: async () => {
-            const ok = await confirmDialog({ title: t("prov.delete.title"), message: t("prov.delete.message", { name: provider.name }), confirm: t("common.delete"), danger: true });
-            if (!ok) return;
-            await api.deleteProvider(provider.id);
-            removeItem("providers", provider.id);
-          } }) : null,
           menu));
       return row;
     })));
@@ -433,8 +420,6 @@ function openPresetEditor(existing, seed) {
 
 const PATCH_FIELDS = [
   ["api", () => [["auto", t("api.auto")], ["chat_completions", "Chat Completions"], ["responses", "Responses"], ["messages", "Messages"], ["gemini", "Gemini"]]],
-  ["client", () => [["standard", t("client.standard")], ["claude-code", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"], ["match", t("client.match")]]],
-  ["clientMode", () => [["lite", "lite"], ["full", "full"]]],
   ["serviceTier", () => [["default", t("cfg.tier.default")], ["flex", "Flex"], ["fast", "Fast"], ["ultrafast", "Ultrafast"]]],
   ["rounds", () => [1, 2, 3, 4, 5].map((n) => [n, String(n)])],
   ["effort", () => effortOptions("standard").map((item) => [item.value, item.label])],
@@ -489,7 +474,7 @@ function openOverrideEditor(existing) {
   // 和检测配置同一个排法：左 = 接口协议 / 客户端方式（含模拟程度）/ 推理强度；右 = 服务等级 / 检测轮数 / 超时；开关在下面。
   const grid = h("div", { class: "stack gap-16" },
     h("div", { class: "cfg-cols" },
-      h("div", { class: "cfg-col" }, fields.api, fields.client, fields.clientMode, fields.effort),
+      h("div", { class: "cfg-col" }, fields.api, fields.effort),
       h("div", { class: "cfg-col" }, fields.serviceTier, fields.rounds, field(t("cfg.timeout"), timeout))),
     h("div", { class: "form-grid" }, fields.stream, fields.parallel, fields.lenient, fields.autoVerify));
   // 提示词语种：勾哪些就只用哪些语种的提示词检测；一个都不勾 = 不覆盖（五种随机）。
@@ -851,11 +836,8 @@ function bankTab(root) {
   const fail = (e) => toast(String(e.message || e), "error");
   async function runCheck() {
     const result = await checkBank(true);
-    const bits = [result.changed ? t("bank.updated") : t("bank.upToDate")];
-    if (result.sdk) bits.push(result.sdk.updated ? t("bank.sdkUpdated", { v: result.sdk.latest || result.sdk.current }) : t("bank.sdkCurrent", { v: result.sdk.current || "—" }));
-    if (result.sdk?.restartNeeded) bits.push(t("bank.restart"));
     if (result.bank?.error || result.error) toast(String(result.bank?.error || result.error), "error");
-    else toast(bits.join(" · "), "ok");
+    else toast(result.changed ? t("bank.updated") : t("bank.upToDate"), "ok");
   }
   // 渠道出错：不把一长串地址倒出来。只说“连接失败”、试过哪些主机、（有的话）原因；全文放在 title 里。
   function channelError(item) {
@@ -883,8 +865,7 @@ function bankTab(root) {
     info,
     h("div", { class: "toolbar" }, button(t("bank.checkNow"), { icon: "refresh", variant: "primary", onClick: () => runCheck() })),
     h("div", { class: "cfg-toggles" },
-      toggle({ label: t("bank.auto"), hint: t("bank.auto.hint"), checked: state.settings.bankAutoUpdate, onChange: (v) => saveSettings({ bankAutoUpdate: v }).catch(fail) }),
-      toggle({ label: t("bank.sdkAuto"), hint: t("bank.sdkAuto.hint"), checked: state.settings.sdkAutoUpdate, onChange: (v) => saveSettings({ sdkAutoUpdate: v }).catch(fail) })),
+      toggle({ label: t("bank.auto"), hint: t("bank.auto.hint"), checked: state.settings.bankAutoUpdate, onChange: (v) => saveSettings({ bankAutoUpdate: v }).catch(fail) })),
     field(t("bank.interval"), h("div", { class: "row" }, hoursInput, h("span", { class: "small muted", text: t("unit.hour") }))),
     h("hr", { class: "divider" }),
     h("div", { class: "toolbar" }, h("h2", { class: "sub-title grow", text: t("bank.models") }), search),
@@ -943,7 +924,6 @@ function bankTab(root) {
         h("dt", { text: t("bank.modelCount") }), h("dd", { class: "mono", text: String(bank.models?.length ?? 0) }),
         h("dt", { text: t("bank.source") }), h("dd", { class: "mono", text: bank.source || "—" }),
         h("dt", { text: "SHA-256" }), h("dd", { class: "mono", text: bank.sha256 ? `${String(bank.sha256).slice(0, 16)}…` : "—", title: bank.sha256 || "" }),
-        h("dt", { text: "SDK" }), h("dd", { class: "mono", text: `${state.sdk?.current || bank.sdkVersion || "—"}${["vendor", "downloaded"].includes(state.sdk?.source) ? ` (${t(`bank.sdkSource.${state.sdk.source}`)})` : ""}` }),
         h("dt", { text: t("bank.checkedAt") }), h("dd", { text: bank.checkedAt ? `${relTime(bank.checkedAt)} · ${fmtTime(bank.checkedAt)}` : "—" }),
         h("dt", { text: t("bank.updatedAt") }), h("dd", { text: bank.updatedAt ? `${relTime(bank.updatedAt)} · ${fmtTime(bank.updatedAt)}` : "—" })))));
   };
@@ -1068,7 +1048,6 @@ function runtimeTab(root) {
     options: [0, 1, 2, 3].map((n) => ({ value: n, label: n ? String(n) : t("runtime.retries.off") })),
     onChange: (v) => saveSettings({ retries: v }).then(() => toast(t("common.saved"), "ok")).catch(fail),
   });
-  const proxy = proxySection(fail);
   // 现在存了多少条：列表接口顺带给的 total。
   const stored = h("p", { class: "note mono", role: "status" });
   let timer = 0;
@@ -1083,8 +1062,6 @@ function runtimeTab(root) {
       h("h2", { class: "sub-title", text: t("runtime.run") }),
       field(t("runtime.concurrency"), number("concurrency", 1, 16, 1), t("runtime.concurrency.hint")),
       field(t("runtime.retries"), retries, t("runtime.retries.hint"))),
-    h("hr", { class: "divider" }),
-    proxy,
     h("hr", { class: "divider" }),
     h("section", { class: "stack gap-12", style: "max-width:560px", "aria-label": t("runtime.store") },
       h("h2", { class: "sub-title", text: t("runtime.store") }),
@@ -1102,7 +1079,7 @@ function runtimeTab(root) {
 export function mount(root, route, ctx) {
   // 外观页已经撤掉（主题和语言在顶栏）：旧地址转到“运行与存储”。
   if (route.path[1] === "appearance") history.replaceState(null, "", "#/settings/runtime");
-  const tab = route.path[1] === "appearance" ? "runtime" : TABS.includes(route.path[1]) ? route.path[1] : "providers";
+  const tab = route.path[1] === "appearance" ? "runtime" : TABS.includes(route.path[1]) ? route.path[1] : "gateway";
   const body = h("div", { class: "stack gap-16", role: "tabpanel" });
   add(root, tabs({
     label: t("nav.settings"), value: tab,
@@ -1111,7 +1088,7 @@ export function mount(root, route, ctx) {
       location.hash = `#/settings/${next}`;
     },
   }), body);
-  const builders = { providers: providersTab, presets: presetsTab, clients: clientsTab, bank: bankTab, notify: notifyTab, runtime: runtimeTab };
+  const builders = { gateway: gatewayTab, providers: providersTab, presets: presetsTab, bank: bankTab, runtime: runtimeTab };
   const offs = builders[tab](body, ctx) || [];
   return () => {
     for (const off of offs) off();

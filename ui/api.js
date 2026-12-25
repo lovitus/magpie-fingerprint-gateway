@@ -32,6 +32,24 @@ function urlOf(path, query) {
   return url;
 }
 
+// 插件重启会轮换页面口令。仅重新导航，绝不重发原请求。
+let instance = "";
+let refreshing = false;
+function checkSession(response) {
+  const current = response.headers.get("x-fplab-instance");
+  const changed = current && instance && current !== instance;
+  if (current) instance = current;
+  if (refreshing || (!changed && response.status !== 401)) return;
+  const url = new URL(location.href);
+  const now = Date.now();
+  // 嵌入页面可能禁用 sessionStorage，用 URL 跨导航限制刷新频率。
+  const last = Number(url.searchParams.get("_fplabRefresh"));
+  if (last > 0 && now >= last && now - last < 30000) return;
+  refreshing = true;
+  url.searchParams.set("_fplabRefresh", String(now));
+  location.replace(url.href);
+}
+
 export async function request(method, path, { body, query, signal } = {}) {
   const headers = { "x-fplab-key": KEY, accept: "application/json" };
   const init = { method, headers, signal, cache: "no-store" };
@@ -46,6 +64,7 @@ export async function request(method, path, { body, query, signal } = {}) {
     if (error?.name === "AbortError") throw error;
     throw new ApiError("network", 0);
   }
+  checkSession(response);
   const text = await response.text();
   let data = null;
   if (text) {
@@ -67,6 +86,8 @@ const enc = encodeURIComponent;
 
 export const api = {
   bootstrap: () => get("bootstrap"),
+  gateway: () => get("gateway"),
+  saveGateway: (body) => request("PUT", "gateway", { body }),
   patchSettings: (part) => patch("settings", part),
   getNotify: () => get("notify"),
   saveNotify: (body) => request("PUT", "notify", { body }),
@@ -206,6 +227,7 @@ export function connectEvents(onEvent, onStatus) {
         cache: "no-store",
         signal: controller.signal,
       });
+      checkSession(response);
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
       attempt = 0;
       opens += 1;
