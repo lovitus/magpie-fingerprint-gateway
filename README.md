@@ -1,6 +1,19 @@
 # Fingerprint Lab · Gateway
 
-**这是本机网关版。请先看[安装、授权和更新说明](GATEWAY.md)。** 下方保留的是上游原版说明，安装命令、密钥来源、端口、通知和自动更新规则不适用于此版本。
+[![Patch and publish](https://github.com/lovitus/magpie-fingerprint-gateway/actions/workflows/sync.yml/badge.svg)](https://github.com/lovitus/magpie-fingerprint-gateway/actions/workflows/sync.yml)
+
+在 Magpie 添加插件时粘贴 `github:lovitus/magpie-fingerprint-gateway`，再打开插件的「自动更新」。首次打开填写检测专用 Gateway Key。自动冷却默认关闭，需单独授权。
+
+```sh
+magpie plugin add github:lovitus/magpie-fingerprint-gateway
+magpie plugin autoupdate github:lovitus/magpie-fingerprint-gateway on
+```
+
+**[网关版安装和授权](GATEWAY.md)** · [安装包](https://github.com/lovitus/magpie-fingerprint-gateway/releases/latest) · [上游](https://github.com/2010384626/Magpie-Fingerprint-Lab)
+
+GitHub Actions 每 6 小时检查上游，自动合并允许范围内的修改，通过测试后更新 main。敏感路径变动、冲突和测试失败会暂停自动合并并创建 Issue。GitHub 默认会在公开仓库连续 60 天没有活动后停用定时任务，可在 Actions 页面重新启用。
+
+<details><summary>原版说明与界面截图（安装、隐私和更新规则请以上方网关版说明为准）</summary>
 
 This fork uses a dedicated local gateway key. See [Gateway setup](GATEWAY.md) before installing. The original upstream documentation follows.
 
@@ -243,3 +256,5 @@ Thanks to the [LINUX DO](https://linux.do) community for its support and feedbac
 [MIT](LICENSE)
 
 The detection method, reference bank and SDK come from [lmfpd / lm-detector](https://github.com/Ikaleio/lm-detector) (`lmfpd-sdk`, MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party components.
+
+</details>

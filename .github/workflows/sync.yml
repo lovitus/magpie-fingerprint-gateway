@@ -1,0 +1,105 @@
+name: Patch and publish
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: gateway-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      upstream: ${{ steps.plan.outputs.upstream }}
+      tree: ${{ steps.plan.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: |
+          set -euo pipefail
+          next=$(git ls-remote https://github.com/2010384626/Magpie-Fingerprint-Lab.git refs/heads/main | cut -f1)
+          [[ $next =~ ^[0-9a-f]{40}$ ]]
+          echo "upstream=$next" >> "$GITHUB_OUTPUT"
+          bash scripts/sync-ci.sh "$next"
+  verify:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Reconstruct candidate and run regression tests without write credentials
+        env:
+          NEXT: ${{ needs.prepare.outputs.upstream }}
+          TREE: ${{ needs.prepare.outputs.tree }}
+        run: |
+          set -euo pipefail
+          bash scripts/sync-ci.sh "$NEXT"
+          test "$(git write-tree)" = "$TREE"
+          git ls-files -z '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test
+  publish:
+    needs: [prepare, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rebuild verified tree and fast-forward only
+        env:
+          NEXT: ${{ needs.prepare.outputs.upstream }}
+          TREE: ${{ needs.prepare.outputs.tree }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          bash scripts/sync-ci.sh "$NEXT"
+          test "$(git write-tree)" = "$TREE"
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync Fingerprint Lab ${NEXT:0:12} and retain gateway patches"
+            test "$(git rev-parse HEAD^{tree})" = "$TREE"
+            gh auth setup-git
+            git push origin HEAD:main
+          fi
+          sha=$(git rev-parse HEAD)
+          tag="gateway-${sha:0:12}"
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          git archive --format=zip --prefix=magpie-fingerprint-gateway/ -o gateway.zip HEAD -- package.json index.mjs serve.mjs lib page ui vendor LICENSE THIRD_PARTY_NOTICES.md GATEWAY.md
+          sha256sum gateway.zip > gateway.zip.sha256
+          gh release create "$tag" gateway.zip gateway.zip.sha256 --target "$sha" --title "Gateway ${sha:0:12}" --notes "Upstream $NEXT. Install via github:$GITHUB_REPOSITORY and enable automatic updates in Magpie."
+  report:
+    if: failure() && github.ref == 'refs/heads/main'
+    needs: [prepare, verify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: Report failure once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title='Gateway sync requires review'
+          open=$(gh issue list --state open --json title --jq '.[] | select(.title=="Gateway sync requires review") | .title')
+          if [ -z "$open" ]; then
+            gh issue create --title "$title" --body "Check the upstream changes, merge and tests before releasing. Run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          fi
